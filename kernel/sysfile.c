@@ -475,6 +475,37 @@ sys_mknod(void)
   return 0;
 }
 
+// Create a symbolic link: path names a new T_SYMLINK inode whose data
+// blocks hold the string target (including the trailing '\0').
+uint64
+sys_symlink(void)
+{
+  char target[MAXPATH], path[MAXPATH];
+  struct inode *ip;
+  int n;
+
+  if ((n = argstr(0, target, MAXPATH)) < 0 || argstr(1, path, MAXPATH) < 0)
+    return -1;
+
+  begin_op();
+  if ((ip = create(path, T_SYMLINK, 0, 0)) == 0) {
+    end_op();
+    return -1;
+  }
+
+  // Store target including its '\0', so sys_open() can recover it from
+  // ip->size bytes (strlen(target) + 1).
+  if (writei(ip, 0, (uint64)target, 0, n + 1) != n + 1) {
+    iunlockput(ip);
+    end_op();
+    return -1;
+  }
+
+  iunlockput(ip);
+  end_op();
+  return 0;
+}
+
 uint64
 sys_chdir(void)
 {
