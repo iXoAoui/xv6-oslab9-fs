@@ -348,16 +348,61 @@ sys_open(void)
     }
   } else {
     if ((ip = namei(path)) == 0) {
-      end_op();
-      return -1;
+        end_op();
+        return -1;
     }
     ilock(ip);
-    if (ip->type == T_DIR && omode != O_RDONLY) {
-      iunlockput(ip);
-      end_op();
-      return -1;
+
+    // Follow symbolic links unless O_NOFOLLOW is set.
+    if ((omode & O_NOFOLLOW) == 0) {
+        int depth = 0;
+
+        while (ip->type == T_SYMLINK) {
+            char target[MAXPATH];
+            uint size = ip->size;
+
+            // Check resolution depth and target length.
+            if (depth >= 10 ||
+                size == 0 ||
+                size > sizeof(target)) {
+                iunlockput(ip);
+                end_op();
+                return -1;
+            }
+
+            // Read the target path stored in the inode.
+            int n = readi(ip, 0, (uint64)target, 0, size);
+
+            if (n != (int)size ||
+                target[size - 1] != '\0' ||
+                (uint)strlen(target) != size - 1) {
+                iunlockput(ip);
+                end_op();
+                return -1;
+            }
+
+            // Release the current inode before lookup.
+            iunlockput(ip);
+
+            if ((ip = namei(target)) == 0) {
+                end_op();
+                return -1;
+            }
+
+            ilock(ip);
+            depth++;
+        }
     }
-  }
+
+    // Ignore O_NOFOLLOW when checking directory mode.
+    if (ip->type == T_DIR &&
+        (omode & ~O_NOFOLLOW) != O_RDONLY) {
+        iunlockput(ip);
+        end_op();
+        return -1;
+    }
+}
+
 
   if (ip->type == T_DEVICE && (ip->major < 0 || ip->major >= NDEV)) {
     iunlockput(ip);
