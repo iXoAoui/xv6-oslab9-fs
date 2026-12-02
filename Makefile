@@ -208,7 +208,6 @@ UPROGS=\
 	$U/_forphan\
 	$U/_dorphan\
 	$U/_sync\
-	$U/_sync\
 	$U/_symlinktest\
 
 
