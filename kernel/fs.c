@@ -523,6 +523,26 @@ itrunc(struct inode *ip)
     ip->addrs[NDIRECT] = 0;
   }
 
+  if (ip->addrs[NDIRECT + 1]) {
+    struct buf *bp2 = bread(ip->dev, ip->addrs[NDIRECT + 1]);
+    uint *a2 = (uint *)bp2->data;
+    for (i = 0; i < NINDIRECT; i++) {
+      if (a2[i]) {
+        bp = bread(ip->dev, a2[i]);
+        a = (uint *)bp->data;
+        for (j = 0; j < NINDIRECT; j++) {
+          if (a[j])
+            bfree(ip->dev, a[j]);
+        }
+        brelse(bp);
+        bfree(ip->dev, a2[i]);
+      }
+    }
+    brelse(bp2);
+    bfree(ip->dev, ip->addrs[NDIRECT + 1]);
+    ip->addrs[NDIRECT + 1] = 0;
+  }
+
   ip->size = 0;
   iupdate(ip);
 }
